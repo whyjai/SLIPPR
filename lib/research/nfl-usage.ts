@@ -371,7 +371,15 @@ export type WeekGame = {
  * `starters`: name keys of the QBs expected to start (e.g. the QBs a sportsbook posts
  * passing props for); otherwise the active QB with the most recent attempts starts.
  */
-export async function nflWeekProjections(season: number, asOf: string, opts: { starters?: Set<string> } = {}): Promise<WeekGame[]> {
+/**
+ * `lines` overrides nflverse's spread (home perspective, + = home favored) and total for a game, e.g. with the
+ * books' current numbers: nflverse's line can lag a move by days and even have the wrong favorite.
+ */
+export async function nflWeekProjections(
+  season: number,
+  asOf: string,
+  opts: { starters?: Set<string>; lines?: (away: string, home: string) => { spread: number | null; total: number | null } | null } = {},
+): Promise<WeekGame[]> {
   const p = USAGE_MODEL.params;
   const [cur, prev, sched, status] = await Promise.all([
     nflUsageData(season),
@@ -382,7 +390,10 @@ export async function nflWeekProjections(season: number, asOf: string, opts: { s
   const upcoming = sched.filter((g) => g.gameType === 'REG' && g.gameday >= asOf).sort((a, b) => a.gameday.localeCompare(b.gameday));
   if (!upcoming.length) return [];
   const week = upcoming[0].week;
-  const games = upcoming.filter((g) => g.week === week);
+  const games = upcoming.filter((g) => g.week === week).map((g) => {
+    const l = opts.lines?.(g.away, g.home);
+    return l ? { ...g, spreadLine: l.spread ?? g.spreadLine, totalLine: l.total ?? g.totalLine } : g;
+  });
 
   const teamIdx = new Map([...prev.teams, ...cur.teams].map((t) => [`${t.gameId}|${t.team}`, t]));
   const teamOf = (g: UsageGame) => teamIdx.get(`${g.gameId}|${g.team}`);

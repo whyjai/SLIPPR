@@ -5,7 +5,10 @@
  * player's game log against the line, his role, what the opponent allows his
  * position, the game script, and six checks that each pass, fail or stay neutral.
  *
- *   npx tsx scripts/research/nfl-board.mts <YYYY-MM-DD> <oddsapi-nfl-*.json>...
+ *   npx tsx scripts/research/nfl-board.mts <YYYY-MM-DD> <oddsapi-nfl-*.json>... [oddsapi-nfl-games-*.json]
+ *
+ * A game-lines file (scripts/research/fetch-nfl-games.mts) replaces nflverse's spread and total with the
+ * DraftKings/FanDuel average, so game script and implied points follow the current market.
  *
  * Writes data/research/prop-sheets/nfl-board-{date}.json.
  */
@@ -26,7 +29,20 @@ const LABEL: Record<PropStat, string> = { passYds: 'Pass Yds', passAtt: 'Pass At
 
 type Outcome = { name: 'Over' | 'Under'; description: string; price: number; point: number };
 type Event = { home_team: string; away_team: string; commence_time: string; bookmakers: Array<{ key: string; markets: Array<{ key: string; outcomes: Outcome[] }> }> };
-const events = files.flatMap((f) => (JSON.parse(readFileSync(f, 'utf8')) as { events: Event[] }).events);
+const isLines = (f: string) => f.includes('oddsapi-nfl-games-');
+const events = files.filter((f) => !isLines(f)).flatMap((f) => (JSON.parse(readFileSync(f, 'utf8')) as { events: Event[] }).events);
+// Current spread (home perspective, + = home favored) and total from the books, keyed by team nicknames.
+const bookLines = new Map<string, { spread: number | null; total: number | null }>();
+for (const f of files.filter(isLines)) {
+  const raw = JSON.parse(readFileSync(f, 'utf8'));
+  for (const e of (Array.isArray(raw) ? raw : raw.events) as Event[]) {
+    const books = e.bookmakers.filter((b) => b.key === 'draftkings' || b.key === 'fanduel');
+    const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, x) => a + x, 0) / xs.length) * 2) / 2 : null);
+    const pts = (key: string, pick: (o: Outcome) => boolean) => books.flatMap((b) => b.markets.filter((m) => m.key === key).flatMap((m) => m.outcomes.filter(pick).map((o) => o.point)));
+    const home = avg(pts('spreads', (o) => o.name === e.home_team));
+    bookLines.set(`${e.away_team.split(' ').pop()}|${e.home_team.split(' ').pop()}`, { spread: home == null ? null : -home, total: avg(pts('totals', (o) => o.name === 'Over')) });
+  }
+}
 
 const implied = (am: number) => (am < 0 ? -am / (-am + 100) : 100 / (am + 100));
 const decimal = (am: number) => (am < 0 ? 1 + 100 / -am : 1 + am / 100);
@@ -58,7 +74,7 @@ const mainLine = (lines: Map<number, Quote> | undefined) =>
 
 // Starting QBs: the ones the books post passing-yard props for.
 const starters = new Set([...(quotes.get('draftkings')?.keys() ?? []), ...(quotes.get('fanduel')?.keys() ?? [])].filter((k) => k.endsWith('|passYds')).map((k) => k.split('|')[0]));
-const games = await nflWeekProjections(2026, asOf, { starters });
+const games = await nflWeekProjections(2026, asOf, { starters, lines: (away, home) => bookLines.get(`${TEAM_NAMES[away]?.nickname}|${TEAM_NAMES[home]?.nickname}`) ?? null });
 const players = new Map<string, { g: (typeof games)[number]; p: (typeof games)[number]['sides'][number]['players'][number]; opp: string }>();
 for (const g of games) for (const s of g.sides) for (const p of s.players) players.set(nameKey(p.name), { g, p, opp: s.team === g.home ? g.away : g.home });
 const nick = (abbr: string) => TEAM_NAMES[abbr]?.nickname ?? abbr;
