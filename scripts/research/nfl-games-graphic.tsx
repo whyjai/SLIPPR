@@ -105,7 +105,7 @@ function Page({ title, gs, n, extra }: { title: string; gs: any[]; n: string; ex
 }
 const early = games.filter((g: any) => g.gameday === games[0].gameday && g.gametime <= '13:00');
 const late = games.filter((g: any) => !early.includes(g));
-const pages = [<Page title="Paris & 1 PM games" gs={early} n="1 / 2" />, <Page title="Late, Sunday & Monday night" gs={late} n="2 / 2" extra />];
+const pages = [<Page title={early.some((g: any) => g.neutral) ? "Overseas & 1 PM games" : "1 PM games"} gs={early} n="1 / 2" />, <Page title="Late, Sunday & Monday night" gs={late} n="2 / 2" extra />];
 
 async function main() {
   for (const [i, el] of pages.entries()) writeFileSync(`${OUT}/nfl-games-${i + 1}.png`, Buffer.from(await new ImageResponse(el, { width: 1080, height: 1350, fonts }).arrayBuffer()));
