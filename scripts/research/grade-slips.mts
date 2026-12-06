@@ -23,6 +23,35 @@ const NFL_COL: Record<string, string> = { receptions: 'receptions', recYds: 'rec
 // NFL defensive legs grade from ESPN's box score (official stats, what the books settle on): nflverse's
 // play-by-play counts run about 3% low on tackles (Weeks 11-12 2026: 3617 vs 3725 tackles + assists).
 const NFL_DEF_COL: Record<string, string[]> = { tackAst: ['TOT'], solo: ['SOLO'], sacks: ['SACKS'] };
+// Offensive legs also fall back to ESPN when nflverse hasn't posted the week yet (it updates overnight).
+const NFL_ESPN_COL: Record<string, Array<[string, string]>> = {
+  receptions: [['receiving', 'REC']], recYds: [['receiving', 'YDS']], targets: [['receiving', 'TGTS']],
+  rushYds: [['rushing', 'YDS']], carries: [['rushing', 'CAR']], passYds: [['passing', 'YDS']], passTd: [['passing', 'TD']],
+  passAtt: [['passing', 'C/ATT']], anytimeTd: [['rushing', 'TD'], ['receiving', 'TD']],
+};
+async function espnNflOffense(leg: Leg): Promise<number | null> {
+  const base = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl';
+  const board = await fetch(`${base}/scoreboard?dates=${leg.gameDate.replaceAll('-', '')}`).then((r) => r.json()).catch(() => null);
+  const key = nameKey(leg.player);
+  for (const ev of board?.events ?? []) {
+    if (!ev.status?.type?.completed) continue;
+    const summary = await fetch(`${base}/summary?event=${ev.id}`).then((r) => r.json()).catch(() => null);
+    const teams = summary?.boxscore?.players ?? [];
+    const blocks = teams.flatMap((t: { statistics?: unknown[] }) => t.statistics ?? []) as Array<{ name: string; labels: string[]; athletes?: Array<{ athlete?: { displayName?: string }; stats: string[] }> }>;
+    let found = false, total = 0;
+    for (const [name, label] of NFL_ESPN_COL[leg.stat]) for (const b of blocks.filter((x) => x.name === name)) {
+      const row = b.athletes?.find((a) => nameKey(a.athlete?.displayName ?? '') === key);
+      if (!row) continue;
+      found = true;
+      const v = row.stats[b.labels.indexOf(label)] ?? '0';
+      total += label === 'C/ATT' ? Number(v.split('/')[1]) || 0 : Number(v) || 0;
+    }
+    if (found) return total;
+    // On a team that played a completed game but no line in these blocks: no stat recorded.
+    if (teams.some((t: { team?: { abbreviation?: string } }) => t.team?.abbreviation === leg.team) && blocks.some((b) => b.athletes?.some((a) => nameKey(a.athlete?.displayName ?? '') === key))) return 0;
+  }
+  return null;
+}
 async function espnNflDefense(leg: Leg): Promise<number | null> {
   const base = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl';
   const board = await fetch(`${base}/scoreboard?dates=${leg.gameDate.replaceAll('-', '')}`).then((r) => r.json()).catch(() => null);
@@ -75,7 +104,7 @@ async function actual(leg: Leg): Promise<number | null> {
     const games = await schedule(season);
     const ids = new Set(games.filter((g) => g.gameday === leg.gameDate && g.homeScore != null).map((g) => g.gameId));
     const row = (await playerWeeks(season)).find((w) => ids.has(w.gameId) && nameKey(w.name) === key);
-    if (!row) return null;
+    if (!row) return NFL_ESPN_COL[leg.stat] ? espnNflOffense(leg) : null;
     if (leg.stat === 'anytimeTd') return (Number(row.rushing_tds) || 0) + (Number(row.receiving_tds) || 0);
     return Number(row[NFL_COL[leg.stat]] ?? 0);
   }
