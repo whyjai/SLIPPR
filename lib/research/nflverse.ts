@@ -168,9 +168,10 @@ export type SnapCount = {
   pfrId: string;
   team: string;
   offensePct: number; // 0–1
+  defensePct: number; // 0–1
 };
 
-/** Offensive snap share per player-game (nflverse's copy of PFR snap counts). */
+/** Offensive and defensive snap share per player-game (nflverse's copy of PFR snap counts). */
 export function snapCounts(season: number): Promise<SnapCount[]> {
   return cached(`snaps-${season}`, async () => {
     const rows = await fetchCsv(`snap_counts/snap_counts_${season}.csv`);
@@ -183,6 +184,7 @@ export function snapCounts(season: number): Promise<SnapCount[]> {
       pfrId: r.pfr_player_id,
       team: r.team,
       offensePct: Number(r.offense_pct) || 0,
+      defensePct: Number(r.defense_pct) || 0,
     }));
   });
 }

@@ -4,7 +4,7 @@
  *
  *   npx tsx scripts/research/grade-slips.mts
  *
- * Legs: NFL (nflverse; stat 'anytimeTd' = rushing + receiving TDs, over 0.5), NHL (NHL stats API), NBA/WNBA (sportsdataverse, ESPN box score fallback for games it lacks
+ * Legs: NFL (nflverse; stat 'anytimeTd' = rushing + receiving TDs, over 0.5; tackAst / solo / sacks from ESPN), NHL (NHL stats API), NBA/WNBA (sportsdataverse, ESPN box score fallback for games it lacks
  * such as the postseason), MLB (play-by-play), matched by
  * player name and game date. A leg with no box score yet is pending.
  */
@@ -19,6 +19,27 @@ type Leg = { price?: number; sport: string; game: string; gameDate: string; play
 type Slip = { id: string; title: string; payout: { type: string; multiplier: number }; combined: { ours: number }; legs: Leg[] };
 
 const NFL_COL: Record<string, string> = { receptions: 'receptions', recYds: 'receiving_yards', rushYds: 'rushing_yards', carries: 'carries', passYds: 'passing_yards', passAtt: 'attempts', passTd: 'passing_tds', targets: 'targets' };
+
+// NFL defensive legs grade from ESPN's box score (official stats, what the books settle on): nflverse's
+// play-by-play counts run about 3% low on tackles (Weeks 11-12 2026: 3617 vs 3725 tackles + assists).
+const NFL_DEF_COL: Record<string, string[]> = { tackAst: ['TOT'], solo: ['SOLO'], sacks: ['SACKS'] };
+async function espnNflDefense(leg: Leg): Promise<number | null> {
+  const base = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl';
+  const board = await fetch(`${base}/scoreboard?dates=${leg.gameDate.replaceAll('-', '')}`).then((r) => r.json()).catch(() => null);
+  const key = nameKey(leg.player);
+  for (const ev of board?.events ?? []) {
+    if (!ev.status?.type?.completed) continue;
+    const summary = await fetch(`${base}/summary?event=${ev.id}`).then((r) => r.json()).catch(() => null);
+    for (const team of summary?.boxscore?.players ?? []) {
+      const block = (team.statistics ?? []).find((b: { name: string }) => b.name === 'defensive');
+      const row = block?.athletes?.find((a: { athlete?: { displayName?: string } }) => nameKey(a.athlete?.displayName ?? '') === key);
+      if (row) return Number(row.stats[block.labels.indexOf(NFL_DEF_COL[leg.stat][0])]) || 0;
+    }
+    // Played in a completed game on this date but no defensive line: no stat recorded.
+    if ((summary?.boxscore?.players ?? []).some((t: { team?: { abbreviation?: string } }) => t.team?.abbreviation === leg.team)) return 0;
+  }
+  return null;
+}
 
 // ESPN box score labels for each hoops stat ('3PT' is "made-attempted").
 const ESPN_COL: Record<string, string> = { pts: 'PTS', reb: 'REB', ast: 'AST', fg3m: '3PT', stl: 'STL', blk: 'BLK', tov: 'TO', oreb: 'OREB', min: 'MIN' };
@@ -48,6 +69,7 @@ async function espnHoopsStat(league: League, leg: Leg): Promise<number | null> {
 async function actual(leg: Leg): Promise<number | null> {
   const day = new Date(`${leg.gameDate}T12:00:00Z`);
   const key = nameKey(leg.player);
+  if (leg.sport === 'NFL' && NFL_DEF_COL[leg.stat]) return espnNflDefense(leg);
   if (leg.sport === 'NFL') {
     const season = day.getUTCMonth() < 3 ? day.getUTCFullYear() - 1 : day.getUTCFullYear();
     const games = await schedule(season);
