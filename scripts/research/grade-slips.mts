@@ -4,7 +4,7 @@
  *
  *   npx tsx scripts/research/grade-slips.mts
  *
- * Legs: NFL (nflverse), NHL (NHL stats API), NBA/WNBA (sportsdataverse, ESPN box score fallback for games it lacks
+ * Legs: NFL (nflverse; stat 'anytimeTd' = rushing + receiving TDs, over 0.5), NHL (NHL stats API), NBA/WNBA (sportsdataverse, ESPN box score fallback for games it lacks
  * such as the postseason), MLB (play-by-play), matched by
  * player name and game date. A leg with no box score yet is pending.
  */
@@ -53,7 +53,9 @@ async function actual(leg: Leg): Promise<number | null> {
     const games = await schedule(season);
     const ids = new Set(games.filter((g) => g.gameday === leg.gameDate && g.homeScore != null).map((g) => g.gameId));
     const row = (await playerWeeks(season)).find((w) => ids.has(w.gameId) && nameKey(w.name) === key);
-    return row ? Number(row[NFL_COL[leg.stat]] ?? 0) : null;
+    if (!row) return null;
+    if (leg.stat === 'anytimeTd') return (Number(row.rushing_tds) || 0) + (Number(row.receiving_tds) || 0);
+    return Number(row[NFL_COL[leg.stat]] ?? 0);
   }
   if (leg.sport === 'NHL') {
     const season = nhlSeasonFor(day);

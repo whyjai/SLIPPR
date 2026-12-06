@@ -4,6 +4,10 @@
  *  - confirmed: positive EV at the best price, no failed check, 4+ passed, model not far from the
  *    market, game not started, 3+ games this season (no debuts), one prop per player
  *  - best bets: the 3 confirmed plays with the highest EV, one per game (outcomes in the same game move together)
+ *  - never: props where the model is overconfident. Held-out 2024-25 backtest (picks at 58-72% our side):
+ *    QB rush yds over hit 52.9% vs 62.5% said, QB rush yds under with a projection under 13 hit 49.4% vs 64.8%,
+ *    QB pass TD under 57.1% vs 62.1%, QB pass yds under 61.3% vs 66.0%, TE rec yds under 62.3% vs 65.0%.
+ *    Every other position/stat/side was within 2.5 points.
  */
 
 export type BoardRow = {
@@ -19,12 +23,19 @@ export type BoardRow = {
 };
 
 export const CONFIRMED_MAX = 10;
+
+/** Props the model is overconfident on (see above): kept on the board, never on the sheet. */
+export function overconfident(r: BoardRow) {
+  const k = `${r.pos}|${r.stat}|${r.side}`;
+  if (k === 'QB|rushYds|over' || k === 'QB|passTd|under' || k === 'QB|passYds|under' || k === 'TE|recYds|under') return true;
+  return k === 'QB|rushYds|under' && typeof r.proj === 'number' && r.proj < 13;
+}
 export const BEST_BETS = 3;
 
 export function nflTiers<R extends BoardRow>(rows: R[], now = Date.now()) {
   const seen = new Set<string>();
   const confirmed = [...rows]
-    .filter((r) => !r.flagged && r.best && r.best.ev > 0 && r.fails === 0 && r.passes >= 4 && Date.parse(r.kickoff) > now && (r.why?.games ?? 0) >= 3)
+    .filter((r) => !r.flagged && r.best && r.best.ev > 0 && r.fails === 0 && r.passes >= 4 && Date.parse(r.kickoff) > now && (r.why?.games ?? 0) >= 3 && !overconfident(r))
     .sort((a, b) => b.best!.ev - a.best!.ev)
     .filter((r) => !seen.has(r.player) && seen.add(r.player))
     .slice(0, CONFIRMED_MAX);

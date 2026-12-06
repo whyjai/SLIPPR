@@ -2,7 +2,7 @@
 // SLIPPR NBA report pages for the Telegram channel, 1080x1350, each from JSON inputs. Run from the repo root (fonts).
 //   games: preds.json [{time, away, home, wpA, wpH, hs, tot, sa, sh}] (Pinnacle no-vig; hs = home spread),
 //          inj.json {TEAM: [[out...], [day-to-day...]]}, optional notes.json {"AWAY@HOME": "edge note"}
-//   props: props.json {sub, top: [{name, tag, pick, price, over, facts[], risk}], leans: [{name, pick, price, over, why}], parlay?: {title, note}}
+//   props: props.json {title?, section?, leansTitle?, sub, top: [{name, tag, pick, price, over, facts[], risk}], leans: [{name, pick, price, over, why}], parlay?: {title, note}}
 //   money: a kalshi-flow-*.json (scripts/research/kalshi-flow.mts) and notes.json [{g, t, d}]
 //
 //   npx tsx scripts/research/nba-report-graphic.tsx games <preds.json> <inj.json> <out.png> <kicker> <stamp> [notes.json]
@@ -118,10 +118,10 @@ if (mode === 'games') {
     </div>
   );
   page = (
-    <Frame kicker={kicker} title="Tonight's top props" sub={D.sub} stamp={stamp}>
-      <span style={{ marginTop: 20, fontSize: 18, fontWeight: 700, color: GREEN, letterSpacing: 2 }}>TOP PLAYS</span>
+    <Frame kicker={kicker} title={D.title ?? "Tonight's top props"} sub={D.sub} stamp={stamp}>
+      <span style={{ marginTop: 20, fontSize: 18, fontWeight: 700, color: GREEN, letterSpacing: 2 }}>{D.section ?? 'TOP PLAYS'}</span>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>{D.top.map((p: any, i: number) => <Card key={i} p={p} i={i + 1} />)}</div>
-      {D.leans?.length ? <span style={{ marginTop: 14, fontSize: 18, fontWeight: 700, color: AMBER, letterSpacing: 2 }}>LEANS</span> : null}
+      {D.leans?.length ? <span style={{ marginTop: 14, fontSize: 18, fontWeight: 700, color: AMBER, letterSpacing: 2 }}>{D.leansTitle ?? 'LEANS'}</span> : null}
       {D.leans?.length ? <div style={{ display: 'flex', flexDirection: 'column', marginTop: 2 }}>{D.leans.map((l: any, i: number) => <Row key={i} l={l} />)}</div> : null}
       {D.parlay ? (
         <div style={{ display: 'flex', flexDirection: 'column', marginTop: 16, padding: '12px 22px', borderRadius: 14, border: '1px solid rgba(125,211,252,0.4)', background: 'rgba(125,211,252,0.06)' }}>
