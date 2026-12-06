@@ -113,7 +113,6 @@ for (const season of SEASONS) {
 const fit = samples.filter((s) => FIT.includes(s.season)), test = samples.filter((s) => !FIT.includes(s.season));
 const BETAS = [-1, -0.5, -0.25, 0, 0.25, 0.5, 1, 1.5, 2, 3];
 const pred = (x: Sample, b: Record<Feature, number>) => FEATURES.reduce((p, f) => p * x.f[f] ** b[f], x.base);
-const mae = (xs: Sample[], b: Record<Feature, number>) => xs.reduce((a, x) => a + Math.abs(pred(x, b) - x.actual), 0) / (xs.length || 1);
 const mse = (xs: Sample[], b: Record<Feature, number>) => xs.reduce((a, x) => a + (pred(x, b) - x.actual) ** 2, 0) / (xs.length || 1);
 const zero = Object.fromEntries(FEATURES.map((f) => [f, 0])) as Record<Feature, number>;
 const linesFor = (x: Sample) => { const s = new Set<number>(); for (const m of [0.7, 0.85, 1, 1.15, 1.3]) s.add(Math.floor(x.base * m) + 0.5); return [...s]; };
