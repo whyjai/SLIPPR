@@ -9,7 +9,7 @@
  *     --track writes the suggested slips to data/research/slips/ for grade-slips.mts.
  *
  * Each leg's chance is the average of the model and the book's price (vig left in, so it leans low).
- * Slips: every leg at one book, one leg per game. "safer" = the 2 likeliest legs, "three" = the 3
+ * Slips: every leg at one book, one leg per game, and no player on more than one slip. "safer" = the 2 likeliest legs, "three" = the 3
  * likeliest, "lotto" = 3 legs where the model beats the price. Legs need 3+ games this season.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -117,9 +117,11 @@ rows.sort((a, b) => b.ours - a.ours);
 
 // Slips: best combination per book, one leg per game.
 type Slip = { kind: string; book: string; legs: Row[]; chance: number; price: number };
+// A player goes on one slip only: Week 13 2026 had D'Andre Swift on all three slips, so one missed leg lost the whole card.
+const used = new Set<string>();
 const pickLegs = (pool: Row[], n: number, book: string) => {
   const games = new Set<string>(), legs: Row[] = [];
-  for (const r of pool) if (r.prices[book] != null && !games.has(r.gameId) && games.add(r.gameId)) { legs.push(r); if (legs.length === n) break; }
+  for (const r of pool) if (r.prices[book] != null && !used.has(r.player) && !games.has(r.gameId) && games.add(r.gameId)) { legs.push(r); if (legs.length === n) break; }
   return legs.length === n ? legs : null;
 };
 const slipOf = (kind: string, book: string, legs: Row[] | null): Slip | null => legs && {
@@ -133,7 +135,11 @@ const bestOf = (kind: string, pool: Row[], n: number) => BOOKS
   .map((b) => slipOf(kind, b, pickLegs(pool, n, b)))
   .filter((s): s is Slip => s !== null)
   .sort((a, b) => decimal(b.price) * b.chance - decimal(a.price) * a.chance)[0];
-const slips = [bestOf('safer', likely, 2), bestOf('three', likely, 3), bestOf('lotto', [...value].sort((a, b) => (b.model - b.book) - (a.model - a.book)), 3)].filter(Boolean) as Slip[];
+const slips: Slip[] = [];
+for (const [kind, pool, n] of [['safer', likely, 2], ['three', likely, 3], ['lotto', [...value].sort((a, b) => (b.model - b.book) - (a.model - a.book)), 3]] as const) {
+  const s = bestOf(kind, pool, n);
+  if (s) { slips.push(s); for (const l of s.legs) used.add(l.player); }
+}
 
 const out = `data/research/prop-sheets/nfl-td-${DATE}.json`;
 writeFileSync(out, JSON.stringify({ date: DATE, generatedAt: new Date().toISOString(), rows, slips: slips.map((s) => ({ ...s, legs: s.legs.map((l) => l.player) })) }, null, 1));

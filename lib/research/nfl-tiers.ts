@@ -8,6 +8,10 @@
  *    QB rush yds over hit 52.9% vs 62.5% said, QB rush yds under with a projection under 13 hit 49.4% vs 64.8%,
  *    QB pass TD under 57.1% vs 62.1%, QB pass yds under 61.3% vs 66.0%, TE rec yds under 62.3% vs 65.0%.
  *    Every other position/stat/side was within 2.5 points.
+ *  - never: props whose projection doesn't clear the line by 5%+ in the pick's direction. On every graded
+ *    board row through Week 13 2026 (1035 rows), thin or wrong-side projections hit 48% of the time (178/370)
+ *    vs 61% (405/665) for the rest; among positive-EV rows 41% (11/27) vs 64%. Those picks lean on the shape of
+ *    the outcome spread alone, which the books price too (e.g. Josh Allen under 25.5 rush yds on a 25 projection).
  */
 
 export type BoardRow = {
@@ -30,12 +34,19 @@ export function overconfident(r: BoardRow) {
   if (k === 'QB|rushYds|over' || k === 'QB|passTd|under' || k === 'QB|passYds|under' || k === 'TE|recYds|under') return true;
   return k === 'QB|rushYds|under' && typeof r.proj === 'number' && r.proj < 13;
 }
+/** The projection clears the line by at least 5% in the direction of the pick. */
+export const MIN_MARGIN = 0.05;
+export function clearsLine(r: BoardRow) {
+  if (typeof r.proj !== 'number' || typeof r.line !== 'number') return true;
+  const m = r.side === 'under' ? r.line - r.proj : r.proj - r.line;
+  return m >= MIN_MARGIN * Math.max(r.line, 1);
+}
 export const BEST_BETS = 3;
 
 export function nflTiers<R extends BoardRow>(rows: R[], now = Date.now()) {
   const seen = new Set<string>();
   const confirmed = [...rows]
-    .filter((r) => !r.flagged && r.best && r.best.ev > 0 && r.fails === 0 && r.passes >= 4 && Date.parse(r.kickoff) > now && (r.why?.games ?? 0) >= 3 && !overconfident(r))
+    .filter((r) => !r.flagged && r.best && r.best.ev > 0 && r.fails === 0 && r.passes >= 4 && Date.parse(r.kickoff) > now && (r.why?.games ?? 0) >= 3 && !overconfident(r) && clearsLine(r))
     .sort((a, b) => b.best!.ev - a.best!.ev)
     .filter((r) => !seen.has(r.player) && seen.add(r.player))
     .slice(0, CONFIRMED_MAX);
