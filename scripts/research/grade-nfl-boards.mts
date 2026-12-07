@@ -6,6 +6,7 @@
  *
  * Each output row is the board row plus actual and hit (1 if the board's side won; pushes skipped).
  */
+/* eslint-disable @typescript-eslint/no-explicit-any -- loose ESPN JSON and board rows */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { nameKey } from '../../lib/research/nflverse';
 const base = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl';
