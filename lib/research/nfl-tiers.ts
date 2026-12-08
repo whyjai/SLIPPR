@@ -12,6 +12,9 @@
  *    board row through Week 13 2026 (1035 rows), thin or wrong-side projections hit 48% of the time (178/370)
  *    vs 61% (405/665) for the rest; among positive-EV rows 41% (11/27) vs 64%. Those picks lean on the shape of
  *    the outcome spread alone, which the books price too (e.g. Josh Allen under 25.5 rush yds on a 25 projection).
+ *  - never: QB pass attempts. The projection is the QB's own average only, and nothing else tested predicts
+ *    attempts: pregame spread and total moved held-out 2024-25 RMSE 8.54 → 8.53. Board rows through Week 13
+ *    2026 hit 21/53 (40%), 5/15 with positive EV, and the model's biggest disagreements with the line 3/10.
  */
 
 export type BoardRow = {
@@ -30,6 +33,7 @@ export const CONFIRMED_MAX = 10;
 
 /** Props the model is overconfident on (see above): kept on the board, never on the sheet. */
 export function overconfident(r: BoardRow) {
+  if (r.stat === 'passAtt') return true;
   const k = `${r.pos}|${r.stat}|${r.side}`;
   if (k === 'QB|rushYds|over' || k === 'QB|passTd|under' || k === 'QB|passYds|under' || k === 'TE|recYds|under') return true;
   return k === 'QB|rushYds|under' && typeof r.proj === 'number' && r.proj < 13;
