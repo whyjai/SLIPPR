@@ -1,7 +1,10 @@
 /**
  * NFL Sunday board: every DraftKings/FanDuel player prop next to the usage
  * model, with the market's no-vig chance, a blend (market moved 30% toward the
- * model), and Fliff's price on the same prop. Each prop carries its receipts: the
+ * model), the best price across ten books, and Fliff's price on the same prop.
+ * Market chance: Pinnacle's no-vig price when it has the prop (the sharp reference, saved in the props
+ * file by fetch-nfl-props.mts), moved along the model's curve if its line differs; otherwise the no-vig
+ * average of every book with a two-way price at the line. Each prop carries its receipts: the
  * player's game log against the line, his role, what the opponent allows his
  * position, the game script, and six checks that each pass, fail or stay neutral.
  *
@@ -15,6 +18,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { PropStat } from '../../lib/research/nfl-props';
 import { nameKey, TEAM_NAMES } from '../../lib/research/nflverse';
+import { NFL_BOOKS, pinnacleIndex, pinnacleOverAt } from '../../lib/research/nfl-pinnacle';
+import type { PinnaclePlayerProp } from '../../lib/prop-edges';
 import { defenseVsPosition, nflUsageData, nflWeekProjections, statValue, usageChanceOver, USAGE_MODEL_NAME } from '../../lib/research/nfl-usage';
 
 const MODEL_WEIGHT = 0.3; // how far to move from the market toward the model
@@ -30,7 +35,9 @@ const LABEL: Record<PropStat, string> = { passYds: 'Pass Yds', passAtt: 'Pass At
 type Outcome = { name: 'Over' | 'Under'; description: string; price: number; point: number };
 type Event = { home_team: string; away_team: string; commence_time: string; bookmakers: Array<{ key: string; markets: Array<{ key: string; outcomes: Outcome[] }> }> };
 const isLines = (f: string) => f.includes('oddsapi-nfl-games-');
-const events = files.filter((f) => !isLines(f)).flatMap((f) => (JSON.parse(readFileSync(f, 'utf8')) as { events: Event[] }).events);
+const propFiles = files.filter((f) => !isLines(f)).map((f) => JSON.parse(readFileSync(f, 'utf8')) as { events: Event[]; pinnacle?: PinnaclePlayerProp[] });
+const events = propFiles.flatMap((f) => f.events);
+const pin = pinnacleIndex(propFiles.flatMap((f) => f.pinnacle ?? []));
 // Current spread (home perspective, + = home favored) and total from the books, keyed by team nicknames.
 const bookLines = new Map<string, { spread: number | null; total: number | null }>();
 for (const f of files.filter(isLines)) {
@@ -107,10 +114,12 @@ for (const k of keys) {
   const dk = quotes.get('draftkings')?.get(k), fd = quotes.get('fanduel')?.get(k), fl = quotes.get('fliff')?.get(k);
   const line = mainLine(dk) ?? mainLine(fd);
   if (line == null) continue;
-  const fairs = [fairOver(dk?.get(line)), fairOver(fd?.get(line))].filter((x): x is number => x != null);
-  const market = fairs.reduce((a, b) => a + b, 0) / fairs.length;
+  const fairs = NFL_BOOKS.map((b) => fairOver(quotes.get(b)?.get(k)?.get(line))).filter((x): x is number => x != null);
   const ours = usageChanceOver(hit.p.pos, stat, proj, line);
   if (ours == null) continue;
+  const pinP = pin.get(k);
+  const pinOver = pinnacleOverAt(pinP, line, (l) => usageChanceOver(hit.p.pos, stat, proj, l), Math.max(1, 0.1 * line));
+  const market = pinOver ?? fairs.reduce((a, b) => a + b, 0) / fairs.length;
   const blendOver = market + MODEL_WEIGHT * (ours - market);
   const side = blendOver >= 0.5 ? 'over' : 'under';
   const s = (x: number) => (side === 'over' ? x : 1 - x);
@@ -126,9 +135,9 @@ for (const k of keys) {
     }
   }
   // Line shopping: the best price for this side at this line across the books, and its expected value.
-  const offers = (['draftkings', 'fanduel', 'fliff'] as const)
+  const offers = NFL_BOOKS
     .map((book) => ({ book, price: quotes.get(book)?.get(k)?.get(line)?.[side] }))
-    .filter((o): o is { book: 'draftkings' | 'fanduel' | 'fliff'; price: number } => o.price != null)
+    .filter((o): o is { book: string; price: number } => o.price != null)
     .sort((a, b) => decimal(b.price) - decimal(a.price));
   const best = offers[0] ? { ...offers[0], ev: Math.round((s(blendOver) * decimal(offers[0].price) - 1) * 1000) / 1000 } : null;
   // --- Receipts and checks for the side we'd play.
@@ -188,13 +197,15 @@ for (const k of keys) {
     game: `${hit.g.away} @ ${hit.g.home}`, kickoff: e.commence_time, player: hit.p.name, team: hit.p.team, opp: hit.opp, pos: hit.p.pos, injury: hit.p.injury,
     stat, label: LABEL[stat], line, proj: Math.round(proj * 10) / 10, side,
     market: Math.round(s(market) * 1000) / 1000, ours: Math.round(s(ours) * 1000) / 1000, blend: Math.round(s(blendOver) * 1000) / 1000,
-    flagged: Math.abs(ours - market) > MAX_GAP, books: fairs.length,
+    flagged: Math.abs(ours - market) > MAX_GAP, books: fairs.length, offers: offers.length,
+    marketSrc: pinOver != null ? 'pinnacle' : 'books', pinnacle: pinP ? { line: pinP.line, over: pinP.overPrice, under: pinP.underPrice } : null,
     dk: dk?.get(line) ? { over: dk.get(line)!.over, under: dk.get(line)!.under } : null, fliff,
   });
 }
 rows.sort((a, b) => Number(a.flagged) - Number(b.flagged) || (b.best?.ev ?? -1) - (a.best?.ev ?? -1));
 const out = `data/research/prop-sheets/nfl-board-${asOf}.json`;
 writeFileSync(out, JSON.stringify({ model: USAGE_MODEL_NAME, modelWeight: MODEL_WEIGHT, generatedAt: new Date().toISOString(), games: games.map((g) => ({ game: `${g.away} @ ${g.home}`, gameday: g.gameday, gametime: g.gametime, total: g.total, spread: g.spread, out: Object.fromEntries(g.sides.map((s) => [s.team, s.out])) })), rows }, null, 1));
+console.log(`market from Pinnacle on ${rows.filter((r) => r.marketSrc === 'pinnacle').length} of ${rows.length} props`);
 console.log(`${rows.length} props · unmatched ${[...unmatched].slice(0, 12).join(', ')} · wrote ${out}\n`);
 const pct = (x: number) => `${Math.round(100 * x)}%`.padStart(4);
 console.log('  EV  blend mkt  ours  game        player                 side   line  prop        proj   best price');

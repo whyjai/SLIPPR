@@ -2,7 +2,7 @@
  * Weekly anytime-TD board and slips (model: lib/research/nfl-td.ts).
  *
  *   npx tsx scripts/research/nfl-td.mts fetch [YYYY-MM-DD last UTC day]
- *     pulls player_anytime_td from DraftKings, FanDuel and Fliff for every upcoming game through that
+ *     pulls player_anytime_td from ten books (lib/research/nfl-pinnacle.ts NFL_BOOKS) for every upcoming game through that
  *     day (1 credit per game) → data/research/lines/oddsapi-nfl-attd-{stamp}.json
  *   npx tsx scripts/research/nfl-td.mts <YYYY-MM-DD> <oddsapi-nfl-attd-*.json> <oddsapi-nfl-games-*.json> [--track]
  *     scores every priced player → data/research/prop-sheets/nfl-td-{date}.json and suggests slips.
@@ -15,13 +15,14 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { nameKey, playerWeeks, TEAM_NAMES, type PlayerWeek } from '../../lib/research/nflverse';
 import { TD_POSITIONS, tdChance } from '../../lib/research/nfl-td';
+import { NFL_BOOKS } from '../../lib/research/nfl-pinnacle';
 
 const env = Object.fromEntries(
   ['.env.local', '.env'].flatMap((f) => { try { return readFileSync(f, 'utf8').split('\n'); } catch { return []; } })
     .map((l) => l.match(/^([A-Z_]+)=(.*)$/)).filter(Boolean).map((m) => [m![1], m![2].replace(/^"|"$/g, '')]),
 );
 const API = 'https://api.the-odds-api.com/v4/sports/americanfootball_nfl';
-const BOOKS = ['draftkings', 'fanduel', 'fliff'];
+const BOOKS = NFL_BOOKS;
 const stampOf = () => new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
 
 type Outcome = { name: string; description?: string; price: number; point?: number };
@@ -36,7 +37,7 @@ if (process.argv[2] === 'fetch') {
   const out: Event[] = [];
   let left = '';
   for (const e of pick) {
-    const res = await fetch(`${API}/events/${e.id}/odds?apiKey=${KEY}&regions=us&bookmakers=${BOOKS.join(',')}&markets=player_anytime_td&oddsFormat=american`);
+    const res = await fetch(`${API}/events/${e.id}/odds?apiKey=${KEY}&bookmakers=${BOOKS.join(',')}&markets=player_anytime_td&oddsFormat=american`);
     left = res.headers.get('x-requests-remaining') ?? left;
     if (res.ok) out.push(await res.json());
     else console.log(`  ${e.away_team} @ ${e.home_team}: HTTP ${res.status}`);
@@ -155,7 +156,7 @@ if (TRACK) {
     writeFileSync(path, JSON.stringify({
       id, title: `NFL anytime TD ${s.kind} (${s.legs.length} legs, ${s.book})`, createdAt: new Date().toISOString(),
       payout: { type: 'parlay', multiplier: +decimal(s.price).toFixed(2) }, combined: { ours: s.chance },
-      legs: s.legs.map((l) => ({ sport: 'NFL', game: l.game, gameDate: new Date(l.kickoff).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), player: l.player, team: l.team, stat: 'anytimeTd', side: 'over', line: 0.5, ours: l.ours, price: l.prices[s.book], book: s.book })),
+      legs: s.legs.map((l) => ({ sport: 'NFL', game: l.game, kickoff: l.kickoff, gameDate: new Date(l.kickoff).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), player: l.player, team: l.team, stat: 'anytimeTd', side: 'over', line: 0.5, ours: l.ours, price: l.prices[s.book], book: s.book })),
     }, null, 1));
     console.log(`tracked ${path}`);
   }

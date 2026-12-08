@@ -14,7 +14,7 @@ const FONT = (f: string) => readFileSync(`${process.cwd()}/assets/fonts/${f}`);
 const fonts = [500, 600, 700, 800].map((w) => ({ name: 'Geist', data: FONT(`Geist-${w}.ttf`), weight: w as 500, style: 'normal' as const }))
   .concat([500, 600].map((w) => ({ name: 'Geist Mono', data: FONT(`GeistMono-${w}.ttf`), weight: w as 500, style: 'normal' as const })));
 const BG = '#070709', FG = '#fafafa', MUTED = '#a1a1aa', DIM = '#71717a', BRIGHT = '#34d399', SKY = '#7dd3fc', AMBER = '#fcd34d';
-const BOOK: Record<string, string> = { draftkings: 'DK', fanduel: 'FD', fliff: 'Fliff' };
+const BOOK: Record<string, string> = { draftkings: 'DK', fanduel: 'FD', fliff: 'Fliff', betmgm: 'MGM', williamhill_us: 'Caesars', espnbet: 'ESPN', betrivers: 'BetRivers', fanatics: 'Fanatics', hardrockbet: 'Hard Rock', ballybet: 'Bally' };
 const pct = (x: number) => `${Math.round(100 * x)}%`;
 const am = (p: number) => (p > 0 ? `+${p}` : `${p}`);
 const short = (n: string) => n.replace(/ (Jr\.|Sr\.|II|III)$/, '');
