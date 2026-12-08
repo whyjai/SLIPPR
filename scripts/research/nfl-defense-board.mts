@@ -5,7 +5,9 @@
  * game script, recent snap share), and an outcome spread fit on 2021-2025. The matchup tilts moved held-out
  * error by 1.3% at most: this is mostly the player's own role, priced against the books.
  *
- *   npx tsx scripts/research/nfl-defense-board.mts fetch [YYYY-MM-DD last UTC day]   (3 credits per game)
+ *   npx tsx scripts/research/nfl-defense-board.mts fetch --force [YYYY-MM-DD last UTC day]   (3 credits per game)
+ *     PAUSED since 2026-12-08 to save Odds API credits (about 42 a week) while the plays are paper-only:
+ *     the fetch refuses without --force. Resume it once there is a case for publishing defensive props.
  *   npx tsx scripts/research/nfl-defense-board.mts <YYYY-MM-DD> <oddsapi-nfl-def-*.json> <oddsapi-nfl-games-*.json>
  *     → data/research/prop-sheets/nfl-defense-{date}.json, plays printed best first; --track writes them as a paper card
  *
@@ -33,9 +35,13 @@ type Outcome = { name: string; description?: string; price: number; point?: numb
 type Event = { id: string; commence_time: string; home_team: string; away_team: string; bookmakers?: Array<{ key: string; markets: Array<{ key: string; outcomes: Outcome[] }> }> };
 
 if (process.argv[2] === 'fetch') {
+  if (!process.argv.includes('--force')) {
+    console.log('Defensive props fetch is paused to save Odds API credits (about 42 a week) while the plays are paper-only. Pass --force to fetch anyway.');
+    process.exit(0);
+  }
   const KEY = process.env.ODDS_API_KEY ?? env.ODDS_API_KEY;
   if (!KEY) throw new Error('ODDS_API_KEY missing');
-  const until = process.argv[3] ?? new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
+  const until = process.argv.slice(3).find((a) => !a.startsWith('--')) ?? new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
   const events = (await fetch(`${API}/events?apiKey=${KEY}`).then((r) => r.json())) as Event[];
   const out: Event[] = [];
   let left = '';
