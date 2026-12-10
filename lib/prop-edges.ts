@@ -760,8 +760,9 @@ export type PinnaclePlayerProp = {
   overProb: number; // devigged
 };
 
-/** Every upcoming player-prop total Pinnacle has posted, across sports. */
-export async function fetchPinnaclePlayerProps(): Promise<PinnaclePlayerProp[]> {
+/** Every upcoming player-prop total Pinnacle has posted, across sports. Today's slate only unless
+ *  `allUpcoming` (the NFL board prices a whole week ahead). */
+export async function fetchPinnaclePlayerProps(opts: { allUpcoming?: boolean } = {}): Promise<PinnaclePlayerProp[]> {
   const now = new Date();
   const props: PinnaclePlayerProp[] = [];
 
@@ -787,7 +788,7 @@ export async function fetchPinnaclePlayerProps(): Promise<PinnaclePlayerProp[]> 
     for (const s of matchups) {
       const league = leagues[s.league?.name ?? ''];
       if (!league || s.type !== 'special' || s.special?.category !== 'Player Props') continue;
-      if (!isOnTodaysSlate(s.startTime, now) || new Date(s.startTime) <= now) continue;
+      if ((!opts.allUpcoming && !isOnTodaysSlate(s.startTime, now)) || new Date(s.startTime) <= now) continue;
       if (PINNACLE_SKIP_UNITS.has(s.units ?? '')) continue;
 
       // "Tarik Skubal Total Strikeouts" / "Tommy White Total Bases"

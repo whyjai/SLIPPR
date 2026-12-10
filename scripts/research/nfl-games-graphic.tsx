@@ -105,7 +105,14 @@ function Page({ title, gs, n, extra }: { title: string; gs: any[]; n: string; ex
 }
 const early = games.filter((g: any) => g.gameday === games[0].gameday && g.gametime <= '13:00');
 const late = games.filter((g: any) => !early.includes(g));
-const pages = [<Page title="Paris & 1 PM games" gs={early} n="1 / 2" />, <Page title="Late, Sunday & Monday night" gs={late} n="2 / 2" extra />];
+// Empty pages are left out; a single-game slate (TNF, MNF) is titled by its matchup.
+const one = (gs: any[]) => (gs.length === 1 ? gs[0].game.replace(' @ ', ' at ') : null);
+const specs = [
+  { title: one(early) ?? (early.some((g: any) => g.neutral) ? 'Overseas & 1 PM games' : '1 PM games'), gs: early, extra: false },
+  { title: one(late) ?? 'Late, Sunday & Monday night', gs: late, extra: true },
+].filter((x) => x.gs.length);
+if (!specs.some((x) => x.extra)) specs[specs.length - 1].extra = true;
+const pages = specs.map((x, i) => <Page key={i} title={x.title} gs={x.gs} n={`${i + 1} / ${specs.length}`} extra={x.extra} />);
 
 async function main() {
   for (const [i, el] of pages.entries()) writeFileSync(`${OUT}/nfl-games-${i + 1}.png`, Buffer.from(await new ImageResponse(el, { width: 1080, height: 1350, fonts }).arrayBuffer()));
