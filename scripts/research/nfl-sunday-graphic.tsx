@@ -90,7 +90,7 @@ function PlayCard({ r, i }: { r: Row; i: number }) {
 }
 const playsPage = (rs: Row[], from: number, page: string, title: string) => (
   <Frame kicker={`NFL ${WEEK} · CONFIRMED PROP PLAYS`} title={title} page={page}>
-    {from === 1 && <span style={{ marginTop: 12, fontSize: 15, color: MUTED, lineHeight: 1.4 }}>Each play has a positive expected return at the best price across DK, FD and Fliff, at least 4 of 6 checks passed and none failed. Gold = best bets: the 3 highest-return plays, one per game, tracked as their own card. What each check means: page 2.</span>}
+    {from === 1 && <span style={{ marginTop: 12, fontSize: 15, color: MUTED, lineHeight: 1.4 }}>Each play has a positive expected return at the best price across ten sportsbooks (market chance from Pinnacle where posted), at least 4 of 6 checks passed and none failed. Gold = best bets: the 3 highest-return plays, one per game, tracked as their own card. What each check means: page 2.</span>}
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
       {rs.map((r, i) => <PlayCard key={i} r={r} i={from + i} />)}
     </div>
@@ -148,12 +148,19 @@ const gamePage = (gs: typeof games, page: string, title: string) => (
   </Frame>
 );
 const sorted = [...games].filter((g) => !started.has(g.game) && clean.some((r) => r.game === g.game)).sort((a, b) => (a.gameday + a.gametime).localeCompare(b.gameday + b.gametime));
-const pages = [
-  playsPage(confirmed.slice(0, 5), 1, '1 / 4', 'Best plays, with receipts'),
-  playsPage(confirmed.slice(5, 10), 6, '2 / 4', 'More confirmed plays'),
-  gamePage(sorted.slice(0, 6), '3 / 4', sorted[0].gametime < '13:00' ? 'Paris & 1 PM games' : '1 PM games'),
-  gamePage(sorted.slice(6), '4 / 4', '1 PM, late & night games'),
+// Game pages are titled by their kickoff windows (ET) and left out when empty, so a TNF or MNF sheet reads right.
+const windowOf = (t: string) => (t < '13:00' ? 'Early' : t < '16:00' ? '1 PM' : t < '19:00' ? 'Late' : 'Night');
+const gameTitle = (gs: typeof games) => {
+  const ws = [...new Set(gs.map((g) => windowOf(g.gametime)))];
+  if (gs.length === 1) return `${gs[0].game.replace(' @ ', ' at ')}, ${timeLabel(gs[0].gametime)}`;
+  return `${ws.join(', ').replace(/, ([^,]*)$/, ' & $1')} games`;
+};
+const makers: Array<(page: string) => React.ReactElement> = [
+  (pg) => playsPage(confirmed.slice(0, 5), 1, pg, 'Best plays, with receipts'),
+  (pg) => playsPage(confirmed.slice(5, 10), 6, pg, 'More confirmed plays'),
+  ...[sorted.slice(0, 6), sorted.slice(6)].filter((gs) => gs.length).map((gs) => (pg: string) => gamePage(gs, pg, gameTitle(gs))),
 ];
+const pages = makers.map((m, i) => m(`${i + 1} / ${makers.length}`));
 
 async function main() {
   for (const [i, el] of pages.entries()) {
