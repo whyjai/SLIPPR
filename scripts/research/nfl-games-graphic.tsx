@@ -109,7 +109,7 @@ const late = games.filter((g: any) => !early.includes(g));
 const one = (gs: any[]) => (gs.length === 1 ? gs[0].game.replace(' @ ', ' at ') : null);
 const specs = [
   { title: one(early) ?? (early.some((g: any) => g.neutral) ? 'Overseas & 1 PM games' : '1 PM games'), gs: early, extra: false },
-  { title: one(late) ?? 'Late, Sunday & Monday night', gs: late, extra: true },
+  { title: one(late) ?? (late.some((g: any) => new Date(`${g.gameday}T12:00:00Z`).getUTCDay() === 1) ? 'Late, Sunday & Monday night' : 'Late & Sunday night games'), gs: late, extra: true },
 ].filter((x) => x.gs.length);
 if (!specs.some((x) => x.extra)) specs[specs.length - 1].extra = true;
 const pages = specs.map((x, i) => <Page key={i} title={x.title} gs={x.gs} n={`${i + 1} / ${specs.length}`} extra={x.extra} />);
