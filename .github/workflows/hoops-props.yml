@@ -42,6 +42,12 @@ jobs:
       - name: NHL snapshot or grade
         if: always()
         run: npx tsx scripts/research/grade-nhl-sheet.mts "$task"
+      - name: Money flow on the sheet (Kalshi trade tape)
+        if: always() && env.task == 'snapshot'
+        run: |
+          d=$(TZ=America/New_York date +%F)
+          npx tsx scripts/research/kalshi-flow.mts nba "$d" --props --sheet || true
+          npx tsx scripts/research/kalshi-flow.mts nhl "$d" --sheet || true
       - name: Grade tracked slips
         if: always()
         run: npx tsx scripts/research/grade-slips.mts || true
