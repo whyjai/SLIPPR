@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import React from 'react';
 import { ImageResponse } from 'next/og';
-import { nflTiers } from '../../lib/research/nfl-tiers';
+import { nflTiers, paperOnly } from '../../lib/research/nfl-tiers';
 
 const [FILE, OUT = '.', WEEK = 'WEEK 7'] = process.argv.slice(2);
 const board = JSON.parse(readFileSync(FILE, 'utf8'));
@@ -110,7 +110,7 @@ const keyLines = (game: string) => {
   for (const team of game.split(' @ ')) {
     const qb = g.find((r) => r.team === team && r.stat === 'passYds');
     if (qb) out.push(qb);
-    const skill = g.filter((r) => r.team === team && r.pos !== 'QB').sort((a, b) => b.best.ev - a.best.ev)[0];
+    const skill = g.filter((r) => r.team === team && r.pos !== 'QB' && !paperOnly(r as never)).sort((a, b) => b.best.ev - a.best.ev)[0];
     if (skill) out.push(skill);
   }
   return out;

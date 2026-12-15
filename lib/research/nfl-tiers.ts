@@ -15,6 +15,10 @@
  *  - never: QB pass attempts. The projection is the QB's own average only, and nothing else tested predicts
  *    attempts: pregame spread and total moved held-out 2024-25 RMSE 8.54 → 8.53. Board rows through Week 13
  *    2026 hit 21/53 (40%), 5/15 with positive EV, and the model's biggest disagreements with the line 3/10.
+ *  - paper only (since 2026-12-15): rushing props (rush yds, carries). Through Week 14 2026, the rows that
+ *    met every rule above hit 63/133 (47%, -13.2 units at the best price) vs 188/272 (69%, +74.5u) for all
+ *    other props, and lost in 5 of the 6 weeks that had any. They're tracked unpublished on a paper card
+ *    ({date}-nfl-rush-paper) until it shows they win; this was found on the same boards, so it needs that check.
  */
 
 export type BoardRow = {
@@ -46,15 +50,17 @@ export function clearsLine(r: BoardRow) {
   return m >= MIN_MARGIN * Math.max(r.line, 1);
 }
 export const BEST_BETS = 3;
+/** Rushing props: off the sheet, tracked on the paper card (see above). */
+export const paperOnly = (r: BoardRow) => r.stat === 'rushYds' || r.stat === 'carries';
 
 export function nflTiers<R extends BoardRow>(rows: R[], now = Date.now()) {
-  const seen = new Set<string>();
-  const confirmed = [...rows]
+  const qualifies = [...rows]
     .filter((r) => !r.flagged && r.best && r.best.ev > 0 && r.fails === 0 && r.passes >= 4 && Date.parse(r.kickoff) > now && (r.why?.games ?? 0) >= 3 && !overconfident(r) && clearsLine(r))
-    .sort((a, b) => b.best!.ev - a.best!.ev)
-    .filter((r) => !seen.has(r.player) && seen.add(r.player))
-    .slice(0, CONFIRMED_MAX);
+    .sort((a, b) => b.best!.ev - a.best!.ev);
+  const onePerPlayer = (xs: R[]) => { const seen = new Set<string>(); return xs.filter((r) => !seen.has(r.player) && seen.add(r.player)).slice(0, CONFIRMED_MAX); };
+  const confirmed = onePerPlayer(qualifies.filter((r) => !paperOnly(r)));
+  const paper = onePerPlayer(qualifies.filter(paperOnly));
   const games = new Set<string>();
   const best = confirmed.filter((r) => !games.has(r.game) && games.add(r.game)).slice(0, BEST_BETS);
-  return { confirmed, best };
+  return { confirmed, best, paper };
 }

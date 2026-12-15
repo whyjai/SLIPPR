@@ -1,6 +1,7 @@
 /**
  * Track the cheat sheet's tiers (lib/research/nfl-tiers.ts) as singles cards for grade-slips.mts:
- * data/research/slips/{date}-nfl-best.json (best bets) and {date}-nfl-confirmed.json (all confirmed plays).
+ * data/research/slips/{date}-nfl-best.json (best bets) and {date}-nfl-confirmed.json (all confirmed plays), plus
+ * {date}-nfl-rush-paper.json: the rushing props that met every rule but are paper only (not published).
  * Run it whenever the sheet is published. On a re-pull, legs whose game has kicked off stay as they
  * were; the rest are replaced by the current board, so each card matches what the sheet said before each game.
  *
@@ -15,14 +16,15 @@ const now = Date.now();
 const etDate = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 
 type Leg = { kickoff: string; game: string; player: string; [k: string]: unknown };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const toLeg = (r: any): Leg => ({
   sport: 'NFL', game: r.game, gameDate: etDate(r.kickoff), kickoff: r.kickoff, player: r.player, team: r.team, stat: r.stat, label: r.label,
   side: r.side, line: r.line, ours: r.blend, market: r.market, price: r.best.price, book: r.best.book, ev: r.best.ev, checks: r.checks, why: r.why.lines,
 });
 
-const { confirmed, best } = nflTiers(board.rows, now);
-if (!confirmed.length) throw new Error('no confirmed plays on this board');
-const date = etDate(confirmed.map((r) => r.kickoff).sort()[0]);
+const { confirmed, best, paper } = nflTiers(board.rows, now);
+if (!confirmed.length && !paper.length) throw new Error('no confirmed or paper plays on this board');
+const date = etDate([...confirmed, ...paper].map((r) => r.kickoff).sort()[0]);
 
 function track(id: string, title: string, fresh: Leg[], max: number, oneKey: 'game' | 'player') {
   const path = `data/research/slips/${id}.json`;
@@ -36,5 +38,8 @@ function track(id: string, title: string, fresh: Leg[], max: number, oneKey: 'ga
   for (const l of legs) console.log(`  ${l.player} ${l.side} ${l.line} ${l.label} · ${l.book} ${l.price} · EV ${(100 * (l.ev as number)).toFixed(1)}%${kept.includes(l) ? ' (kept)' : ''}`);
 }
 
-track(`${date}-nfl-best`, `NFL ${WEEK} best bets (top ${BEST_BETS} confirmed, one per game), singles`, best.map(toLeg), BEST_BETS, 'game');
-track(`${date}-nfl-confirmed`, `NFL ${WEEK} confirmed props (no failed check), singles`, confirmed.map(toLeg), CONFIRMED_MAX, 'player');
+if (confirmed.length) {
+  track(`${date}-nfl-best`, `NFL ${WEEK} best bets (top ${BEST_BETS} confirmed, one per game), singles`, best.map(toLeg), BEST_BETS, 'game');
+  track(`${date}-nfl-confirmed`, `NFL ${WEEK} confirmed props (no failed check), singles`, confirmed.map(toLeg), CONFIRMED_MAX, 'player');
+}
+if (paper.length) track(`${date}-nfl-rush-paper`, `NFL ${WEEK} rushing props, paper only (unpublished), singles`, paper.map(toLeg), CONFIRMED_MAX, 'player');
