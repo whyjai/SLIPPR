@@ -135,7 +135,7 @@ async function actual(leg: Leg): Promise<number | null> {
   return null;
 }
 
-const slips = readdirSync(DIR).filter((f) => f.endsWith('.json') && f !== 'track.json').sort().map((f) => JSON.parse(readFileSync(`${DIR}/${f}`, 'utf8')) as Slip);
+const slips = readdirSync(DIR).filter((f) => f.endsWith('.json') && f !== 'track.json' && f !== 'clv.json').sort().map((f) => JSON.parse(readFileSync(`${DIR}/${f}`, 'utf8')) as Slip);
 const graded = [];
 for (const slip of slips) {
   const legs = [];
