@@ -140,7 +140,8 @@ const graded = [];
 for (const slip of slips) {
   const legs = [];
   for (const leg of slip.legs) {
-    const a = await actual(leg);
+    // A data source that is down (the NHL stats API has returned 400s) leaves that leg pending instead of stopping the run.
+    const a = await actual(leg).catch((e) => { console.error(`${slip.id} ${leg.player}: ${(e as Error).message}`); return null; });
     legs.push({ ...leg, actual: a, result: a == null ? 'pending' : (leg.side === 'under' ? a < leg.line : a > leg.line) ? 'hit' : 'miss' });
   }
   const result = legs.some((l) => l.result === 'miss') ? 'lost' : legs.every((l) => l.result === 'hit') ? 'won' : 'pending';
