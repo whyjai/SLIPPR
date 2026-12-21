@@ -156,7 +156,8 @@ for (const g of week) {
     const z = (t - point!) / TOTAL_SD;
     return name === 'Over' ? Phi(z) : 1 - Phi(z);
   };
-  const bets = [];
+  type Bet = { market: string; label: string; book: string; price: number; chance: number; fair: boolean; marketEv: number; ev: number; breakeven: number };
+  const bets: Bet[] = [];
   for (const b of ev?.bookmakers ?? []) {
     if (!BOOKS.includes(b.key)) continue;
     for (const m of b.markets) for (const o of m.outcomes) {

@@ -73,7 +73,7 @@ function Takeaways() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: 474, padding: '14px 18px', borderRadius: 14, background: 'rgba(252,211,77,0.06)', border: '1px solid rgba(252,211,77,0.3)', gap: 7 }}>
       <span style={{ fontSize: 14, fontWeight: 700, color: AMBER, letterSpacing: 2 }}>THE HONEST READ</span>
-      <span style={{ fontSize: 15, color: FG, lineHeight: 1.35 }}>{edges.length ? `Only ${edges.map((t) => `${t.b.label.replace(' ML', ' moneyline')} (${BOOK[t.b.book]} ${am(t.b.price)})`).join(' and ')} beat the books' margin, and only by 1-3%.` : "No bet beats the books' margin."}</span>
+      <span style={{ fontSize: 15, color: FG, lineHeight: 1.35 }}>{edges.length ? `Only ${edges.map((t) => `${t.b.label.replace(' ML', ' moneyline')} (${BOOK[t.b.book]} ${am(t.b.price)})`).join(' and ')} beat the books' margin, by ${Math.round(100 * Math.min(...edges.map((t) => t.b.ev)))}-${Math.round(100 * Math.max(...edges.map((t) => t.b.ev)))}%. A big edge usually means our ratings miss news the market has (a backup QB).` : "No bet beats the books' margin."}</span>
       <span style={{ fontSize: 14, color: MUTED, lineHeight: 1.35 }}>Backtested 2019-2026, our ratings covered 51.5% when they disagreed with the spread by 3+ points (52.4% breaks even). So these predictions lean on the market; game lines are a no-bet unless injury news moves them.</span>
     </div>
   );
@@ -105,7 +105,14 @@ function Page({ title, gs, n, extra }: { title: string; gs: any[]; n: string; ex
 }
 const early = games.filter((g: any) => g.gameday === games[0].gameday && g.gametime <= '13:00');
 const late = games.filter((g: any) => !early.includes(g));
-const pages = [<Page title="Paris & 1 PM games" gs={early} n="1 / 2" />, <Page title="Late, Sunday & Monday night" gs={late} n="2 / 2" extra />];
+// Empty pages are left out; a single-game slate (TNF, MNF) is titled by its matchup.
+const one = (gs: any[]) => (gs.length === 1 ? gs[0].game.replace(' @ ', ' at ') : null);
+const specs = [
+  { title: one(early) ?? (early.some((g: any) => g.neutral) ? 'Overseas & 1 PM games' : '1 PM games'), gs: early, extra: false },
+  { title: one(late) ?? (late.some((g: any) => new Date(`${g.gameday}T12:00:00Z`).getUTCDay() === 1) ? 'Late, Sunday & Monday night' : 'Late & Sunday night games'), gs: late, extra: true },
+].filter((x) => x.gs.length);
+if (!specs.some((x) => x.extra)) specs[specs.length - 1].extra = true;
+const pages = specs.map((x, i) => <Page key={i} title={x.title} gs={x.gs} n={`${i + 1} / ${specs.length}`} extra={x.extra} />);
 
 async function main() {
   for (const [i, el] of pages.entries()) writeFileSync(`${OUT}/nfl-games-${i + 1}.png`, Buffer.from(await new ImageResponse(el, { width: 1080, height: 1350, fonts }).arrayBuffer()));

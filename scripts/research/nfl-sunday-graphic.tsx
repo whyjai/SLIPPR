@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import React from 'react';
 import { ImageResponse } from 'next/og';
-import { nflTiers } from '../../lib/research/nfl-tiers';
+import { nflTiers, paperOnly } from '../../lib/research/nfl-tiers';
 
 const [FILE, OUT = '.', WEEK = 'WEEK 7'] = process.argv.slice(2);
 const board = JSON.parse(readFileSync(FILE, 'utf8'));
@@ -14,7 +14,7 @@ const FONT = (f: string) => readFileSync(`${process.cwd()}/assets/fonts/${f}`);
 const fonts = [500, 600, 700, 800].map((w) => ({ name: 'Geist', data: FONT(`Geist-${w}.ttf`), weight: w as 500, style: 'normal' as const }))
   .concat([500, 600].map((w) => ({ name: 'Geist Mono', data: FONT(`GeistMono-${w}.ttf`), weight: w as 500, style: 'normal' as const })));
 const BG = '#070709', FG = '#fafafa', MUTED = '#a1a1aa', DIM = '#71717a', BRIGHT = '#34d399', SKY = '#7dd3fc', AMBER = '#fcd34d';
-const BOOK: Record<string, string> = { draftkings: 'DK', fanduel: 'FD', fliff: 'Fliff' };
+const BOOK: Record<string, string> = { draftkings: 'DK', fanduel: 'FD', fliff: 'Fliff', betmgm: 'MGM', williamhill_us: 'Caesars', espnbet: 'ESPN', betrivers: 'BetRivers', fanatics: 'Fanatics', hardrockbet: 'Hard Rock', ballybet: 'Bally' };
 const pct = (x: number) => `${Math.round(100 * x)}%`;
 const am = (p: number) => (p > 0 ? `+${p}` : `${p}`);
 const short = (n: string) => n.replace(/ (Jr\.|Sr\.|II|III)$/, '');
@@ -88,13 +88,17 @@ function PlayCard({ r, i }: { r: Row; i: number }) {
     </div>
   );
 }
+// Four or fewer plays fit on one page with the legend; otherwise the legend goes under page 2's plays.
+const legendFirst = confirmed.length <= 4;
+const firstPage = confirmed.length === 5 ? 4 : 5;
 const playsPage = (rs: Row[], from: number, page: string, title: string) => (
   <Frame kicker={`NFL ${WEEK} · CONFIRMED PROP PLAYS`} title={title} page={page}>
-    {from === 1 && <span style={{ marginTop: 12, fontSize: 15, color: MUTED, lineHeight: 1.4 }}>Each play has a positive expected return at the best price across DK, FD and Fliff, at least 4 of 6 checks passed and none failed. Gold = best bets: the 3 highest-return plays, one per game, tracked as their own card. What each check means: page 2.</span>}
+    {from === 1 && <span style={{ marginTop: 12, fontSize: 15, color: MUTED, lineHeight: 1.4 }}>Each play has a positive expected return at the best price across ten sportsbooks and a price better than Pinnacle's no-vig line without counting our model, plus at least 4 of 6 checks passed and none failed. Gold = best bets: the 3 highest-return plays, one per game, tracked as their own card. {legendFirst ? '' : 'What each check means: page 2.'}</span>}
+    {!rs.length && <span style={{ marginTop: 24, fontSize: 24, fontWeight: 700, lineHeight: 1.4 }}>No play cleared every rule on this slate, so there are no confirmed props. The game lines follow.</span>}
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
       {rs.map((r, i) => <PlayCard key={i} r={r} i={from + i} />)}
     </div>
-    {from > 1 && (
+    {(from > 1 || legendFirst) && rs.length > 0 && (
       <span style={{ marginTop: 10, fontSize: 14, color: DIM, lineHeight: 1.35 }}>
         Checks: MODEL our usage projection agrees · MARKET the books' no-vig price leans this way · FORM this side hit in 55%+ of his games · MATCHUP the opponent allows 5%+ more (over) or less (under) than average to his position · SCRIPT spread or team total favors this side · HEALTH not on the injury report. Matchup alone is weak evidence: in our 2024-25 backtest it improved projections by under 0.5%.
       </span>
@@ -110,7 +114,7 @@ const keyLines = (game: string) => {
   for (const team of game.split(' @ ')) {
     const qb = g.find((r) => r.team === team && r.stat === 'passYds');
     if (qb) out.push(qb);
-    const skill = g.filter((r) => r.team === team && r.pos !== 'QB').sort((a, b) => b.best.ev - a.best.ev)[0];
+    const skill = g.filter((r) => r.team === team && r.pos !== 'QB' && !paperOnly(r as never)).sort((a, b) => b.best.ev - a.best.ev)[0];
     if (skill) out.push(skill);
   }
   return out;
@@ -148,12 +152,19 @@ const gamePage = (gs: typeof games, page: string, title: string) => (
   </Frame>
 );
 const sorted = [...games].filter((g) => !started.has(g.game) && clean.some((r) => r.game === g.game)).sort((a, b) => (a.gameday + a.gametime).localeCompare(b.gameday + b.gametime));
-const pages = [
-  playsPage(confirmed.slice(0, 5), 1, '1 / 4', 'Best plays, with receipts'),
-  playsPage(confirmed.slice(5, 10), 6, '2 / 4', 'More confirmed plays'),
-  gamePage(sorted.slice(0, 6), '3 / 4', sorted[0].gametime < '13:00' ? 'Paris & 1 PM games' : '1 PM games'),
-  gamePage(sorted.slice(6), '4 / 4', '1 PM, late & night games'),
+// Game pages are titled by their kickoff windows (ET) and left out when empty, so a TNF or MNF sheet reads right.
+const windowOf = (t: string) => (t < '13:00' ? 'Early' : t < '16:00' ? '1 PM' : t < '19:00' ? 'Late' : 'Night');
+const gameTitle = (gs: typeof games) => {
+  const ws = [...new Set(gs.map((g) => windowOf(g.gametime)))];
+  if (gs.length === 1) return `${gs[0].game.replace(' @ ', ' at ')}, ${timeLabel(gs[0].gametime)}`;
+  return `${ws.join(', ').replace(/, ([^,]*)$/, ' & $1')} games`;
+};
+const makers: Array<(page: string) => React.ReactElement> = [
+  (pg) => playsPage(confirmed.slice(0, firstPage), 1, pg, confirmed.length ? 'Best plays, with receipts' : 'No confirmed plays'),
+  ...(legendFirst ? [] : [(pg: string) => playsPage(confirmed.slice(firstPage, 10), firstPage + 1, pg, 'More confirmed plays')]),
+  ...[sorted.slice(0, 6), sorted.slice(6)].filter((gs) => gs.length).map((gs) => (pg: string) => gamePage(gs, pg, gameTitle(gs))),
 ];
+const pages = makers.map((m, i) => m(`${i + 1} / ${makers.length}`));
 
 async function main() {
   for (const [i, el] of pages.entries()) {
