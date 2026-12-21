@@ -1,7 +1,8 @@
 /**
  * Track the cheat sheet's tiers (lib/research/nfl-tiers.ts) as singles cards for grade-slips.mts:
  * data/research/slips/{date}-nfl-best.json (best bets) and {date}-nfl-confirmed.json (all confirmed plays), plus
- * {date}-nfl-rush-paper.json: the rushing props that met every rule but are paper only (not published).
+ * two unpublished paper cards: {date}-nfl-rush-paper.json (rushing props) and {date}-nfl-model-paper.json (plays only
+ * our model likes: they met every rule except beating Pinnacle's no-vig price).
  * Run it whenever the sheet is published. On a re-pull, legs whose game has kicked off stay as they
  * were; the rest are replaced by the current board, so each card matches what the sheet said before each game.
  *
@@ -22,9 +23,10 @@ const toLeg = (r: any): Leg => ({
   side: r.side, line: r.line, ours: r.blend, market: r.market, price: r.best.price, book: r.best.book, ev: r.best.ev, checks: r.checks, why: r.why.lines,
 });
 
-const { confirmed, best, paper } = nflTiers(board.rows, now);
-if (!confirmed.length && !paper.length) throw new Error('no confirmed or paper plays on this board');
-const date = etDate([...confirmed, ...paper].map((r) => r.kickoff).sort()[0]);
+const { confirmed, best, paper, modelPaper } = nflTiers(board.rows, now);
+const all = [...confirmed, ...paper, ...modelPaper];
+if (!all.length) throw new Error('no confirmed or paper plays on this board');
+const date = etDate(all.map((r) => r.kickoff).sort()[0]);
 
 function track(id: string, title: string, fresh: Leg[], max: number, oneKey: 'game' | 'player') {
   const path = `data/research/slips/${id}.json`;
@@ -42,4 +44,6 @@ if (confirmed.length) {
   track(`${date}-nfl-best`, `NFL ${WEEK} best bets (top ${BEST_BETS} confirmed, one per game), singles`, best.map(toLeg), BEST_BETS, 'game');
   track(`${date}-nfl-confirmed`, `NFL ${WEEK} confirmed props (no failed check), singles`, confirmed.map(toLeg), CONFIRMED_MAX, 'player');
 }
+else console.log('no publishable plays on this board: nothing to post but game lines');
 if (paper.length) track(`${date}-nfl-rush-paper`, `NFL ${WEEK} rushing props, paper only (unpublished), singles`, paper.map(toLeg), CONFIRMED_MAX, 'player');
+if (modelPaper.length) track(`${date}-nfl-model-paper`, `NFL ${WEEK} model-only plays, paper only (unpublished), singles`, modelPaper.map(toLeg), CONFIRMED_MAX, 'player');

@@ -88,13 +88,17 @@ function PlayCard({ r, i }: { r: Row; i: number }) {
     </div>
   );
 }
+// Four or fewer plays fit on one page with the legend; otherwise the legend goes under page 2's plays.
+const legendFirst = confirmed.length <= 4;
+const firstPage = confirmed.length === 5 ? 4 : 5;
 const playsPage = (rs: Row[], from: number, page: string, title: string) => (
   <Frame kicker={`NFL ${WEEK} · CONFIRMED PROP PLAYS`} title={title} page={page}>
-    {from === 1 && <span style={{ marginTop: 12, fontSize: 15, color: MUTED, lineHeight: 1.4 }}>Each play has a positive expected return at the best price across ten sportsbooks (market chance from Pinnacle where posted), at least 4 of 6 checks passed and none failed. Gold = best bets: the 3 highest-return plays, one per game, tracked as their own card. What each check means: page 2.</span>}
+    {from === 1 && <span style={{ marginTop: 12, fontSize: 15, color: MUTED, lineHeight: 1.4 }}>Each play has a positive expected return at the best price across ten sportsbooks and a price better than Pinnacle's no-vig line without counting our model, plus at least 4 of 6 checks passed and none failed. Gold = best bets: the 3 highest-return plays, one per game, tracked as their own card. {legendFirst ? '' : 'What each check means: page 2.'}</span>}
+    {!rs.length && <span style={{ marginTop: 24, fontSize: 24, fontWeight: 700, lineHeight: 1.4 }}>No play cleared every rule on this slate, so there are no confirmed props. The game lines follow.</span>}
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
       {rs.map((r, i) => <PlayCard key={i} r={r} i={from + i} />)}
     </div>
-    {from > 1 && (
+    {(from > 1 || legendFirst) && rs.length > 0 && (
       <span style={{ marginTop: 10, fontSize: 14, color: DIM, lineHeight: 1.35 }}>
         Checks: MODEL our usage projection agrees · MARKET the books' no-vig price leans this way · FORM this side hit in 55%+ of his games · MATCHUP the opponent allows 5%+ more (over) or less (under) than average to his position · SCRIPT spread or team total favors this side · HEALTH not on the injury report. Matchup alone is weak evidence: in our 2024-25 backtest it improved projections by under 0.5%.
       </span>
@@ -156,8 +160,8 @@ const gameTitle = (gs: typeof games) => {
   return `${ws.join(', ').replace(/, ([^,]*)$/, ' & $1')} games`;
 };
 const makers: Array<(page: string) => React.ReactElement> = [
-  (pg) => playsPage(confirmed.slice(0, 5), 1, pg, 'Best plays, with receipts'),
-  (pg) => playsPage(confirmed.slice(5, 10), 6, pg, 'More confirmed plays'),
+  (pg) => playsPage(confirmed.slice(0, firstPage), 1, pg, confirmed.length ? 'Best plays, with receipts' : 'No confirmed plays'),
+  ...(legendFirst ? [] : [(pg: string) => playsPage(confirmed.slice(firstPage, 10), firstPage + 1, pg, 'More confirmed plays')]),
   ...[sorted.slice(0, 6), sorted.slice(6)].filter((gs) => gs.length).map((gs) => (pg: string) => gamePage(gs, pg, gameTitle(gs))),
 ];
 const pages = makers.map((m, i) => m(`${i + 1} / ${makers.length}`));
